@@ -40,6 +40,8 @@ printf '%s\n' \
   "{\"jsonrpc\":\"2.0\",\"id\":19,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_info\",\"arguments\":{\"path\":\"$WROOT/meta2.pdf\"}}}" \
   "{\"jsonrpc\":\"2.0\",\"id\":20,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_rotate\",\"arguments\":{\"path\":\"$MCP_FIX/text.pdf\",\"angle\":90.7,\"output\":\"$WROOT/badangle.pdf\"}}}" \
   "{\"jsonrpc\":\"2.0\",\"id\":21,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_rotate\",\"arguments\":{\"path\":\"$MCP_FIX/text.pdf\",\"angle\":180,\"pages\":null,\"output\":\"$WROOT/nullok.pdf\"}}}" \
+  "{\"jsonrpc\":\"2.0\",\"id\":22,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_rotate\",\"arguments\":{\"path\":\"$MCP_FIX/text.pdf\",\"angle\":90,\"output\":\"/nonexistent-pdfutil-dir/x.pdf\"}}}" \
+  "{\"jsonrpc\":\"2.0\",\"id\":23,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_rotate\",\"arguments\":{\"path\":\"$MCP_FIX/text.pdf\",\"angle\":90,\"output\":\"/etc/hosts/x.pdf\"}}}" \
   | "$PDFUTIL" mcp --root "$MCP_FIX" --root "$WROOT" --writable > "$TMP/mcpw-w.txt" 2>/dev/null
 
 # --- Session 3: a single-file root allows exactly that file and no sibling,
@@ -127,6 +129,9 @@ check(json.loads(text(w, 18))["pageCount"] == 5, "pdf_metadata_set delete writes
 check("MCP Title" not in text(w, 19), "the deleted title is gone")
 check(is_error(w, 20) and "integer" in text(w, 20), "a fractional angle is refused, not truncated")
 check(json.loads(text(w, 21))["pageCount"] == 5, "a JSON null optional counts as absent, not a type error")
+# Outside the roots, the answer does not depend on what exists there.
+check(is_error(w, 22) and "outside allowed roots" in text(w, 22), "a missing directory outside the roots is refused as outside")
+check(is_error(w, 23) and "outside allowed roots" in text(w, 23), "a file used as a directory outside the roots is refused as outside")
 
 # Session 3: file root.
 check("PAGE-3-MARKER" in text(fr, 2), "a file root serves exactly that file")

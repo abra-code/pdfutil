@@ -127,12 +127,33 @@ func savePDF(_ doc: PDFDocument,
         if destExists {
             _ = try fm.replaceItemAt(destURL, withItemAt: tmpURL)
         } else {
-            try fm.moveItem(at: tmpURL, to: destURL)
+            try moveIntoPlaceExclusively(from: tmpURL, to: destURL)
         }
     } catch {
         try? fm.removeItem(at: tmpURL)
         throw PDFUtilError.processing("failed to save output: \(destPath)")
     }
+}
+
+// Put the finished temp file at `dest` only if nothing is there. renamex_np with
+// RENAME_EXCL decides that in the same system call that renames, so a file or a
+// symbolic link (even a dangling one) that appears at `dest` after the caller's
+// checks makes this fail instead of being replaced. On a volume that does not
+// support the flag, fall back to FileManager.moveItem, which looks before it moves.
+func moveIntoPlaceExclusively(from tmpURL: URL, to destURL: URL) throws {
+    // 0 on success, else the errno of the failed call, read right after it.
+    let err = tmpURL.withUnsafeFileSystemRepresentation { src in
+        destURL.withUnsafeFileSystemRepresentation { dst -> Int32 in
+            guard let src = src, let dst = dst else { return EIO }
+            return renamex_np(src, dst, UInt32(RENAME_EXCL)) == 0 ? 0 : errno
+        }
+    }
+    if err == 0 { return }
+    if err == ENOTSUP || err == EINVAL {
+        try FileManager.default.moveItem(at: tmpURL, to: destURL)
+        return
+    }
+    throw POSIXError(POSIXErrorCode(rawValue: err) ?? .EIO)
 }
 
 // Why the PDF just written to `url` cannot be delivered, or nil when it opens
@@ -195,7 +216,7 @@ func writeAtomically(to output: String?,
         if destExists {
             _ = try fm.replaceItemAt(destURL, withItemAt: tmpURL)
         } else {
-            try fm.moveItem(at: tmpURL, to: destURL)
+            try moveIntoPlaceExclusively(from: tmpURL, to: destURL)
         }
     } catch {
         try? fm.removeItem(at: tmpURL)

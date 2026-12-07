@@ -191,8 +191,8 @@ func reduceDocument(path: String, output: String?, force: Bool, password: String
 //
 // Routed through writeAtomically rather than remove-then-copy so the fallback
 // inherits the same overwrite policy as the normal path: staged through a temp
-// sibling, and committed with moveItem, which FAILS rather than clobbering a
-// file that appeared while the redraw was running. remove-then-copy would have
+// sibling, and committed with an exclusive rename, which FAILS rather than
+// clobbering a file that appeared while the redraw was running. remove-then-copy would have
 // silently overwritten it, which is exactly the race the create-only MCP tier
 // relies on this not doing.
 private func copyOriginal(from path: String, to output: String, force: Bool) throws {

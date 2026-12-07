@@ -105,7 +105,7 @@ func combineToPDF(inputs: [String], output: String, dpiOverride: Double?,
         if outExists {
             _ = try fm.replaceItemAt(outURL, withItemAt: tmpURL)
         } else {
-            try fm.moveItem(at: tmpURL, to: outURL)
+            try moveIntoPlaceExclusively(from: tmpURL, to: outURL)
         }
     } catch {
         try? fm.removeItem(at: tmpURL)

@@ -40,8 +40,9 @@ func dispatchMutatingTool(name: String, arguments: [String: Any], roots: [String
 // nothing may already exist at the joined path. The existence check uses
 // attributesOfItem (which does not follow symlinks), so a pre-planted symlink at
 // the name - dangling or pointing anywhere - counts as existing and is refused;
-// FileManager.moveItem in savePDF/writeAtomically is the race backstop, failing
-// rather than replacing anything that appears afterwards.
+// the exclusive rename in savePDF/writeAtomically (moveIntoPlaceExclusively) is
+// the race backstop, failing rather than replacing anything that appears
+// afterwards.
 //
 // DIRECTORY POLICY: this server creates FILES, never DIRECTORIES. The parent
 // directory of every output must already exist; a missing one is a tool error,
@@ -70,7 +71,13 @@ func resolveOutputPath(_ raw: String, roots: [String]) throws -> String {
     }
 
     let parentDisplay = url.deletingLastPathComponent().path
-    let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+    let parent = resolvedAsFarAsExists(url.deletingLastPathComponent())
+    // The roots are tested first, so a path outside them always gets the same
+    // answer: the "does not exist" and "not a directory" messages below would
+    // otherwise tell the caller what exists anywhere on the machine.
+    guard roots.contains(where: { isUnder(parent, root: $0) }) else {
+        throw PDFUtilError.processing("output outside allowed roots: \(raw)")
+    }
     var isDir: ObjCBool = false
     guard FileManager.default.fileExists(atPath: parent, isDirectory: &isDir) else {
         throw PDFUtilError.processing("output directory does not exist: \(parentDisplay) - this server writes files but never creates directories; write to a directory that already exists, or ask the user to create that one")
@@ -78,15 +85,32 @@ func resolveOutputPath(_ raw: String, roots: [String]) throws -> String {
     guard isDir.boolValue else {
         throw PDFUtilError.processing("output parent is not a directory: \(parentDisplay)")
     }
-    guard roots.contains(where: { isUnder(parent, root: $0) }) else {
-        throw PDFUtilError.processing("output outside allowed roots: \(raw)")
-    }
 
     let dest = parent == "/" ? "/" + name : parent + "/" + name
     if (try? FileManager.default.attributesOfItem(atPath: dest)) != nil {
         throw PDFUtilError.processing("output exists: \(dest) (outputs are create-only; choose a new name)")
     }
     return dest
+}
+
+// `url` (already standardized, so without "." or "..") with symbolic links
+// resolved in its deepest existing ancestor and the missing components appended
+// as they are. resolvingSymlinksInPath leaves a path that does not exist
+// untouched, so /var/... would never match a root kept as /private/var/...; this
+// keeps the root test exact for a missing directory, which is then refused as
+// missing rather than as outside the roots.
+private func resolvedAsFarAsExists(_ url: URL) -> String {
+    var existing = url
+    var missing: [String] = []
+    while existing.path != "/" && !FileManager.default.fileExists(atPath: existing.path) {
+        missing.insert(existing.lastPathComponent, at: 0)
+        existing = existing.deletingLastPathComponent()
+    }
+    var resolved = existing.resolvingSymlinksInPath().standardizedFileURL
+    for component in missing {
+        resolved.appendPathComponent(component)
+    }
+    return resolved.standardizedFileURL.path
 }
 
 // MARK: - Result shape
@@ -386,7 +410,7 @@ private func toolPdfRenderToFile(_ arguments: [String: Any], _ roots: [String]) 
     let image = try renderPageToImage(page, dpi: dpi, transparent: transparent)
     // Write through the temp-then-move helper so the create-only guarantee
     // survives a file appearing at the path after resolveOutputPath checked:
-    // moveItem fails rather than replacing it.
+    // the exclusive rename fails rather than replacing it.
     try writeAtomically(to: output, force: false, inPlaceOf: output) { tmp in
         try writeCGImage(image, to: tmp, format: format,
                          quality: Double(quality) / 100.0, dpi: dpi)
