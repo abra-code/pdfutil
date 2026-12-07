@@ -2,8 +2,8 @@
 
 A single, zero-dependency macOS command-line tool for working with PDFs, built
 only on system frameworks (PDFKit, CoreGraphics, Quartz, ImageIO, Vision). No
-third-party libraries and no package manager: one universal (arm64 + x86_64)
-binary produced by a plain `swiftc` invocation.
+third-party libraries: one universal (arm64 + x86_64) binary, built by
+`./build.sh` with SwiftPM and no package dependencies.
 
 ## Build
 

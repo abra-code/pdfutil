@@ -101,8 +101,13 @@ func applyFormValues(doc: PDFDocument, values: [String: Any]) throws {
 
     for (name, value) in values {
         guard let targets = widgets[name] else {
-            let available = widgets.keys.sorted().joined(separator: ", ")
-            throw PDFUtilError.processing("unknown field '\(name)' (available: \(available))")
+            // The names come from the document and reach an MCP agent as the
+            // server's own words: bound them, and say where they come from.
+            let all = widgets.keys.sorted()
+            let shown = all.prefix(20).map { $0.count > 80 ? String($0.prefix(80)) + "..." : $0 }
+            let more = all.count > shown.count ? ", and \(all.count - shown.count) more" : ""
+            throw PDFUtilError.processing(
+                "unknown field '\(name)' (field names in this document: \(shown.joined(separator: ", "))\(more))")
         }
         for annotation in targets {
             if annotation.widgetFieldType == .button {

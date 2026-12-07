@@ -35,10 +35,11 @@ Caps: `pdf_text` and `pdf_ocr` cap their output at 50000 characters (narrow with
 Strict arguments: every schema is closed (`additionalProperties: false`) and the
 server independently refuses any argument a tool does not declare, since a
 client is not obliged to validate. A wrong-typed value is refused the same way.
-Nothing is silently dropped: an ignored argument would make a tool do something
-the agent did not ask for, and - worse - let a call report success for work it
-never performed (an agent passing `output` to a read tool and believing a file
-was written).
+Nothing is silently dropped at the top level: an ignored argument would make a
+tool do something the agent did not ask for, and - worse - let a call report
+success for work it never performed (an agent passing `output` to a read tool and
+believing a file was written). One exception today: keys other than `path` and
+`pages` inside a `pdf_merge` input item are not checked and are ignored.
 
 Encrypted PDFs: no tool accepts a password, by design - passwords must not
 travel through the agent (they would sit in model context and host logs in
@@ -121,8 +122,8 @@ children}`, or `(no outline)`.
 mimeType:"image/png"}`.
 
 The PNG comes back inline. `pdf_render` writes no file and has no `output`
-parameter - passing one is refused, not ignored. To save a PNG to disk, use the
-`pdfutil render -o` CLI.
+parameter - passing one is refused, not ignored. To save a PNG to disk, use
+`pdf_render_to_file` on a `--writable` server, or the `pdfutil render -o` CLI.
 
 ---
 
@@ -434,7 +435,7 @@ pdfutil reads one JSON object per line. A client that asks for `2025-03-26` is a
 
 ```
 --> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}
-<-- {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"pdfutil","version":"0.1"}}}
+<-- {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"pdfutil","version":"0.3"}}}
 --> {"jsonrpc":"2.0","method":"notifications/initialized"}
 --> {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pdf_text","arguments":{"path":"/docs/report.pdf","pages":"1-2"}}}
 <-- {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"..."}]}}

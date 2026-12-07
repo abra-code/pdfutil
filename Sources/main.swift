@@ -41,7 +41,7 @@ let gVerbs: [VerbEntry] = [
     VerbEntry(name: "watermark", summary: "Stamp a text or image watermark", run: runWatermark),
     VerbEntry(name: "linearize", summary: "Rewrite for fast web view (linearized)", run: runLinearize),
     VerbEntry(name: "pdfa", summary: "Rewrite as PDF/A for archival", run: runPdfa),
-    VerbEntry(name: "mcp", summary: "Run a read-only MCP server over stdio", run: runMcp),
+    VerbEntry(name: "mcp", summary: "Run an MCP server over stdio (read-only unless --writable)", run: runMcp),
 ]
 
 func printGlobalUsage(to handle: FileHandle) {
