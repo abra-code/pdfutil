@@ -11,8 +11,31 @@ import PDFKit
 
 // MARK: - Content-item builders
 
+// Text results and error messages carry document text (pdf_text, pdf_ocr, field
+// names), which is data to the agent. Control characters in it are replaced with
+// U+FFFD, so a document cannot hide escape sequences, backspaces or NUL bytes in
+// what the agent reads. Kept: tab, line feed, carriage return, and form feed,
+// which pdf_ocr writes between pages. JSON results pass through here too: the
+// encoder escapes C0 controls itself, but leaves DEL and C1 raw for this filter.
+func replacingControlCharacters(_ text: String) -> String {
+    var scalars = String.UnicodeScalarView()
+    var changed = false
+    for scalar in text.unicodeScalars {
+        switch scalar.value {
+        case 0x09, 0x0A, 0x0C, 0x0D:
+            scalars.append(scalar)
+        case 0x00...0x1F, 0x7F...0x9F:
+            scalars.append("\u{FFFD}")
+            changed = true
+        default:
+            scalars.append(scalar)
+        }
+    }
+    return changed ? String(scalars) : text
+}
+
 func toolText(_ text: String) -> [String: Any] {
-    ["content": [["type": "text", "text": text]]]
+    ["content": [["type": "text", "text": replacingControlCharacters(text)]]]
 }
 
 func toolImage(base64: String, mimeType: String) -> [String: Any] {
@@ -20,7 +43,7 @@ func toolImage(base64: String, mimeType: String) -> [String: Any] {
 }
 
 func toolError(_ message: String) -> [String: Any] {
-    ["content": [["type": "text", "text": message]], "isError": true]
+    ["content": [["type": "text", "text": replacingControlCharacters(message)]], "isError": true]
 }
 
 // MARK: - Argument + path helpers

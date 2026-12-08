@@ -26,7 +26,7 @@ printf '%s\n' \
   "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_watermark\",\"arguments\":{\"path\":\"$MCP_FIX/text.pdf\",\"text\":\"CONFIDENTIAL\",\"opacity\":0.5,\"pages\":\"1-2\",\"output\":\"$WROOTB/wm-burn.pdf\"}}}" \
   "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_reduce\",\"arguments\":{\"path\":\"$MCP_FIX/image.pdf\",\"quality\":60,\"dpi\":72,\"output\":\"$WROOTB/reduced.pdf\"}}}" \
   "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_watermark\",\"arguments\":{\"path\":\"$MCP_FIX/text.pdf\",\"text\":\"X\",\"imagePath\":\"$MCP_FIX/image.pdf\",\"output\":\"$WROOTB/both.pdf\"}}}" \
-  "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_forms_fill\",\"arguments\":{\"path\":\"$MCP_FIX/form.pdf\",\"fields\":{\"nope\":\"x\"},\"output\":\"$WROOTB/badfield.pdf\"}}}" \
+  "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_forms_fill\",\"arguments\":{\"path\":\"$MCP_FIX/form.pdf\",\"fields\":{\"nope\\u001b[31m\":\"x\"},\"output\":\"$WROOTB/badfield.pdf\"}}}" \
   "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_watermark\",\"arguments\":{\"path\":\"$MCP_FIX/text.pdf\",\"imagePath\":\"/etc/passwd\",\"output\":\"$WROOTB/badimg.pdf\"}}}" \
   "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_reduce\",\"arguments\":{\"path\":\"$MCP_FIX/image.pdf\",\"quality\":0,\"output\":\"$WROOTB/badq.pdf\"}}}" \
   "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\",\"params\":{\"name\":\"pdf_watermark\",\"arguments\":{\"path\":\"$MCP_FIX/text.pdf\",\"imagePath\":\"$WROOTB/mark.png\",\"output\":\"$WROOTB/wm-img.pdf\"}}}" \
@@ -82,6 +82,7 @@ check(0 < reduced["bytes"] < os.path.getsize(sys.argv[2]), "reduce made the scan
 
 check(is_error(10) and "exactly one" in text(10), "text+imagePath together refused")
 check(is_error(11) and "unknown field" in text(11), "an unknown form field is a tool error")
+check("\x1b" not in text(11) and "\ufffd" in text(11), "a control character in an error message is replaced")
 check(is_error(12) and "outside allowed roots" in text(12), "a watermark image outside the roots refused")
 check(is_error(13) and "quality" in text(13), "quality 0 refused")
 
