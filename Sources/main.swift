@@ -34,6 +34,7 @@ let gVerbs: [VerbEntry] = [
     VerbEntry(name: "frompages", summary: "Build a PDF from images and/or PDFs", run: runFromPages),
     VerbEntry(name: "encrypt", summary: "Add password protection and permissions", run: runEncrypt),
     VerbEntry(name: "decrypt", summary: "Remove password protection", run: runDecrypt),
+    VerbEntry(name: "rebuild", summary: "Write as a new document, refusing any loss", run: runRebuild),
     VerbEntry(name: "flatten", summary: "Burn annotations and form fields into pages", run: runFlatten),
     VerbEntry(name: "reduce", summary: "Recompress/downsample images to shrink a PDF", run: runReduce),
     VerbEntry(name: "ocr", summary: "Recognize text (Vision), print or embed a layer", run: runOcr),

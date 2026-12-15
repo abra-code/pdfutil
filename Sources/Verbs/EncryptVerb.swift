@@ -1,5 +1,5 @@
 // Verbs/EncryptVerb.swift - `pdfutil encrypt`: add password protection and
-// permission restrictions (structure-preserving).
+// permission restrictions, through a rebuilt copy checked for loss.
 
 import Foundation
 
@@ -7,8 +7,17 @@ private let encryptUsage = """
 Usage: pdfutil encrypt (--user-password PW | --owner-password PW) [options] <in.pdf>
 
 Encrypt a PDF with a user and/or owner password. At least one is required; when
-only one is given it is used for both. Structure-preserving: annotations, links,
-outline, and form fields are kept.
+only one is given it is used for both. The output is encrypted with 128-bit AES.
+
+The document is rebuilt as a new PDF holding copies of its pages (with their
+annotations, links and form fields), its outline and its document properties,
+because Apple's writer uses RC4 when it re-saves a PDF as it was read. The
+saved copy is then compared with the original - pages as rendered, text,
+annotations, form values, outline, properties and document-level entries - and
+nothing is saved if anything differs, unless --allow-loss is given. Content a
+rebuild cannot carry includes XMP metadata, tagged structure, layers, page
+labels, attachments and scripts. The creation date is reset to the time of the
+save. `pdfutil rebuild` shows the result without encrypting it.
 
 The user password is required to open the file. The owner password unlocks full
 access; a reader who opens with only the user password is limited to --allow.
@@ -27,14 +36,17 @@ Options:
                               readers (default: all). Flags: printing,
                               high-quality-printing, changes, assembly, copying,
                               accessibility, commenting, forms
+      --allow-loss            Save even if the rebuilt copy lost something
+                              (each loss is listed on standard error)
   -o, --output FILE           Output file (default: edit in place)
       --force                 Overwrite an existing output file
   -h, --help                  Show this help
 
 Note: Apple's writer produces 128-bit AES encryption (revision 4); it cannot
-write AES-256. Use qpdf if you need AES-256. Some permission bits are coupled
-(granting printing also permits high-quality-printing; copying also permits
-accessibility), so the eight flags are not fully independent.
+write AES-256. Use qpdf if you need AES-256. A copy that is not AES-encrypted
+is never saved. Some permission bits are coupled (granting printing also
+permits high-quality-printing; copying also permits accessibility), so the
+eight flags are not fully independent.
 
 Exit status: 0 success, 1 usage/argument error, 2 processing error.
 """
@@ -46,6 +58,7 @@ func runEncrypt(_ args: [String]) throws {
     var userStdin = false
     var ownerStdin = false
     var allow: String?
+    var allowLoss = false
     var scanner = ArgScanner(verb: "encrypt", args)
 
     while let a = scanner.nextToken() {
@@ -56,6 +69,7 @@ func runEncrypt(_ args: [String]) throws {
         case "--user-password-stdin": userStdin = true
         case "--owner-password-stdin": ownerStdin = true
         case "--allow": allow = try scanner.value(a)
+        case "--allow-loss": allowLoss = true
         case "-o", "--output": common.output = try scanner.value(a)
         case "--force": common.force = true
         case "--": scanner.endOptions()
@@ -79,5 +93,6 @@ func runEncrypt(_ args: [String]) throws {
     if ownerStdin { ownerPassword = try readPasswordFromStdin(option: "--owner-password-stdin") }
 
     try encryptDocument(path: scanner.positionals[0], output: common.output, force: common.force,
-                        userPassword: userPassword, ownerPassword: ownerPassword, allow: allow)
+                        userPassword: userPassword, ownerPassword: ownerPassword, allow: allow,
+                        allowLoss: allowLoss)
 }

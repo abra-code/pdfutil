@@ -19,8 +19,10 @@ assert_encrypted() {
     if ! LC_ALL=C grep -aqE '/Filter[[:space:]]*/Standard' "$1"; then
         fail "$1: no standard security handler dictionary"
     fi
-    if ! LC_ALL=C grep -aqE '/(AESV2|AESV3|V2)' "$1"; then
-        fail "$1: encryption dictionary names no scheme"
+    # AES only: encrypt refuses an RC4 result, which PDFKit writes for a document
+    # re-saved as it was read (macOS 27).
+    if ! LC_ALL=C grep -aqE '/(AESV2|AESV3)' "$1"; then
+        fail "$1: encryption dictionary names no AES crypt filter"
     fi
 }
 assert_not_encrypted() {
@@ -32,7 +34,7 @@ assert_encrypted "$TMP/enc.pdf"
 assert_not_encrypted "$TMP/dec.pdf"
 
 # qpdf cross-checks the same two files (guarded on qpdf's presence). Reporting a
-# file as unencrypted needs no crypto, but opening one does: PDFKit writes V4/R4
+# file as unencrypted needs no crypto, but opening one does: encrypt writes V4/R4
 # (AES-128), whose key derivation runs RC4, which lives in OpenSSL's legacy
 # provider. qpdf builds that cannot load that provider refuse R<=4 files
 # outright, so treat that as a skip rather than a failure.
@@ -48,6 +50,22 @@ if [ -x "$QPDF" ]; then
                 || fail "encrypt output does not report an encryption scheme" ;;
     esac
 fi
+
+# encrypt goes through a rebuilt copy: the outline and form values survive.
+expect_ok "$PDFUTIL" encrypt --user-password s -o "$TMP/enco.pdf" "$FIX/outline.pdf"
+expect_grep "Chapter 2  p3" "$PDFUTIL" outline --password s "$TMP/enco.pdf"
+assert_encrypted "$TMP/enco.pdf"
+expect_ok "$PDFUTIL" encrypt --user-password s -o "$TMP/encf.pdf" "$FIX/form-filled.pdf"
+expect_grep "Alice" "$PDFUTIL" forms --password s "$TMP/encf.pdf"
+
+# A copy that would lose something is refused and nothing is written; --allow-loss
+# saves it and lists the loss on stderr. A pdfa output carries XMP metadata and an
+# output intent, which a rebuilt document cannot hold.
+expect_ok "$PDFUTIL" pdfa -o "$TMP/enc-a.pdf" "$FIX/text.pdf"
+expect_code 2 "$PDFUTIL" encrypt --user-password s -o "$TMP/enc-lossy.pdf" "$TMP/enc-a.pdf"
+[ -e "$TMP/enc-lossy.pdf" ] && fail "a refused encrypt left an output file"
+expect_grep "XMP metadata" sh -c '"$1" encrypt --user-password s --allow-loss -o "$2" "$3" 2>&1' _ "$PDFUTIL" "$TMP/enc-lossy.pdf" "$TMP/enc-a.pdf"
+assert_encrypted "$TMP/enc-lossy.pdf"
 
 # Permissions: a user-password reader is limited to --allow; the owner is not.
 expect_ok "$PDFUTIL" encrypt --user-password u --owner-password o --allow printing \

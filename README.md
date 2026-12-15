@@ -40,8 +40,9 @@ and repeats are allowed.
 | `metadata` | Read/`--set`/`--delete`/`--strip` Info-dictionary attributes |
 | `render` | Rasterize pages to PNG/JPEG/TIFF/HEIC at a DPI or scale |
 | `frompages` | Build a PDF from images and/or PDFs (img2pdf, mixed inputs) |
-| `encrypt` | Add a user/owner password and permission flags (`--allow`) |
+| `encrypt` | Add a user/owner password and permission flags (`--allow`); 128-bit AES, through a rebuilt copy checked for loss (`--allow-loss`) |
 | `decrypt` | Remove password protection (re-save unencrypted); a PDF that opens without a password needs none, and loses its permission restrictions |
+| `rebuild` | Write a PDF as a new document, comparing it with the original and refusing any loss (`--allow-loss`) |
 | `flatten` | Burn annotations and form fields into the page content |
 | `reduce` | Recompress/downsample images to shrink a PDF (redraw) |
 | `ocr` | Recognize text via Vision; print it or embed a searchable layer |

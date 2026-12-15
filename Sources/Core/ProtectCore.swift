@@ -1,7 +1,7 @@
-// Core/ProtectCore.swift - the encrypt and decrypt verbs (structure-preserving).
-// Both go through PDFKit's writer: encrypt adds password/permission write
-// options; decrypt re-saves with none. Annotations, links, outline, and form
-// fields survive.
+// Core/ProtectCore.swift - the encrypt and decrypt verbs.
+// Both write a fresh PDFDocument holding copies of the pages, with the outline and
+// Info attributes reattached: encrypt adds password/permission write options;
+// decrypt writes none. Annotations, links, outline, and form fields survive.
 
 import Foundation
 import PDFKit
@@ -34,8 +34,14 @@ func accessPermissionRaw(fromAllow spec: String?) throws -> UInt {
 // given it is used for both write options (so the file always has an owner and a
 // user password). Permissions restrict what a user-password holder may do; an
 // owner-password holder is unrestricted (this is standard PDF behavior).
+//
+// The document is rebuilt (see RebuildCore.swift): PDFKit encrypts a document opened
+// from a file with RC4 on macOS 27, and a fresh one with AES-128. The rebuild is
+// compared with the source and refused on any loss unless `allowLoss`, and a result
+// that is not AES-encrypted is refused.
 func encryptDocument(path: String, output: String?, force: Bool,
-                     userPassword: String?, ownerPassword: String?, allow: String?) throws {
+                     userPassword: String?, ownerPassword: String?, allow: String?,
+                     allowLoss: Bool) throws {
     guard userPassword != nil || ownerPassword != nil else {
         throw PDFUtilError.usage("at least one of --user-password / --owner-password is required")
     }
@@ -51,7 +57,8 @@ func encryptDocument(path: String, output: String?, force: Bool,
     ]
     // The write options set new passwords, and savePDF checks the result
     // against the user password among them.
-    try savePDF(doc, to: output, writeOptions: options, force: force, inPlaceOf: path, password: nil)
+    try saveRebuilt(doc, to: output, writeOptions: options, force: force, inPlaceOf: path,
+                    verb: "encrypt", allowLoss: allowLoss)
 }
 
 // Decrypt: open with the password and write out an unencrypted copy.

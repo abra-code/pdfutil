@@ -94,12 +94,17 @@ func requirePermission(_ allowed: Bool, _ what: String, in doc: PDFDocument) thr
 // the form the standard writes - it rewrites /P and keeps the old /O and /U
 // entries. The password check depends on /P, so the saved copy no longer opens
 // with any password, including the empty one the original opened with.
+//
+// `verify`, when given, examines the written temp file after that check and before
+// it is put in place; throwing from it discards the file and leaves the
+// destination as it was.
 func savePDF(_ doc: PDFDocument,
              to output: String?,
              writeOptions: [PDFDocumentWriteOption: Any] = [:],
              force: Bool,
              inPlaceOf inputPath: String,
-             password: String?) throws {
+             password: String?,
+             verify: ((URL) throws -> Void)? = nil) throws {
     let fm = FileManager.default
     let destPath = output ?? inputPath
     let destURL = URL(fileURLWithPath: destPath).standardizedFileURL
@@ -121,6 +126,14 @@ func savePDF(_ doc: PDFDocument,
     if let problem = writtenPDFProblem(tmpURL, password: expectedPassword, destPath: destPath) {
         try? fm.removeItem(at: tmpURL)
         throw PDFUtilError.processing(problem)
+    }
+    if let verify = verify {
+        do {
+            try verify(tmpURL)
+        } catch {
+            try? fm.removeItem(at: tmpURL)
+            throw error
+        }
     }
 
     do {
