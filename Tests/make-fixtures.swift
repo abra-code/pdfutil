@@ -90,9 +90,16 @@ do {
     ctx.closePDF()
 }
 
-// outline.pdf - text.pdf with a three-chapter outline.
+// outline.pdf - text.pdf with a three-chapter outline. Built in a fresh document holding copies
+// of text.pdf's pages: on macOS 27, PDFKit drops an outline newly set on a document opened from
+// a file when it saves it (a fresh document keeps it).
 do {
-    guard let doc = PDFDocument(url: out("text.pdf")) else { fatalError("reopen text.pdf") }
+    guard let source = PDFDocument(url: out("text.pdf")) else { fatalError("reopen text.pdf") }
+    let doc = PDFDocument()
+    for i in 0..<source.pageCount {
+        guard let page = source.page(at: i)?.copy() as? PDFPage else { fatalError("copy text.pdf page \(i)") }
+        doc.insert(page, at: i)
+    }
     let root = PDFOutline()
     doc.outlineRoot = root
     func chapter(_ label: String, page idx: Int) {
