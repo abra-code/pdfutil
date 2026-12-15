@@ -11,10 +11,12 @@ so it works on scanned/image-only PDFs (use 'pdfutil text' to read an existing
 text layer). Recognized text is printed in reading order, pages separated by a
 form-feed page break.
 
-With --searchable, the document is instead saved with an embedded text layer
-produced by PDFKit's own OCR (a structure-preserving save). That path OCRs the
-whole document and picks its own recognition parameters, so -p/--pages, --lang,
---fast, and --dpi cannot be honored and are refused rather than ignored.
+With --searchable, the document is instead saved with an invisible text layer:
+each recognized word is placed over the page where it was seen, so the scan can
+be searched, selected and copied while it looks exactly as before. Pages that
+already have text are left alone, and -p/--pages, --lang, --fast and --dpi
+apply as they do when printing. The rest of the document is saved as it was
+read: outline, annotations, links and form fields are kept.
 
 Options:
   -p, --pages RANGE   Only these pages (default: all)
@@ -36,7 +38,6 @@ func runOcr(_ args: [String]) throws {
     var languages: [String] = []
     var fast = false
     var dpi: Double = 300
-    var dpiGiven = false
     var searchable = false
     var scanner = ArgScanner(verb: "ocr", args)
 
@@ -48,7 +49,6 @@ func runOcr(_ args: [String]) throws {
         case "--fast": fast = true
         case "--dpi":
             dpi = try positiveDouble(try scanner.value(a), option: "--dpi")
-            dpiGiven = true
         case "--searchable": searchable = true
         case "-o", "--output": common.output = try scanner.value(a)
         case "--password": common.password = try scanner.value(a)
@@ -63,44 +63,29 @@ func runOcr(_ args: [String]) throws {
     }
     let path = scanner.positionals[0]
 
-    // Validated from parsed state alone, BEFORE openPDF, so a bad command line
-    // reports a usage error (exit 1) rather than whatever the file turns out to
-    // be (exit 2 for missing or password-protected). Every other guard added in
-    // this pass runs before any I/O; this one has to be hoisted explicitly
-    // because the searchable branch needs the opened document afterwards.
-    var searchableOutput: String?
-    if searchable {
-        guard let output = common.output else {
-            throw PDFUtilError.usage("--searchable requires -o/--output")
-        }
-        // PDFKit's OCR-embed is a whole-document write option with no per-page
-        // or per-parameter control, so none of these can be honored. Refuse
-        // rather than drop: silently ignoring -p wrote a fully OCR'd document
-        // while the caller believed one page had been touched, and an
-        // out-of-range -p was accepted without a word because the validation
-        // lives on the other branch. Unknown options are already a usage error
-        // (ArgScanner.addPositional); an option that cannot apply should be too.
-        var inapplicable: [String] = []
-        if common.pages != nil { inapplicable.append("-p/--pages") }
-        if !languages.isEmpty { inapplicable.append("--lang") }
-        if fast { inapplicable.append("--fast") }
-        if dpiGiven { inapplicable.append("--dpi") }
-        if !inapplicable.isEmpty {
-            throw PDFUtilError.usage("--searchable cannot be combined with \(inapplicable.joined(separator: ", ")): PDFKit's OCR-embed covers the whole document and chooses its own recognition parameters")
-        }
-        searchableOutput = output
-    }
-
-    let doc = try openPDF(path: path, password: common.password)
-
-    if let output = searchableOutput {
-        try ocrSearchable(doc: doc, output: output, force: common.force, inPlaceOf: path,
-                          password: common.password)
-        return
+    // Validated from parsed state alone, BEFORE the input is opened, so a bad
+    // command line reports a usage error (exit 1) rather than whatever the file
+    // turns out to be (exit 2 for missing or password-protected).
+    if searchable && common.output == nil {
+        throw PDFUtilError.usage("--searchable requires -o/--output")
     }
 
     // Clamp to a sane rasterization range (matches the plan's 72-600 bound).
     dpi = min(600, max(72, dpi))
+
+    if searchable, let output = common.output {
+        let result = try ocrSearchable(path: path, password: common.password, pages: common.pages,
+                                       output: output, force: common.force,
+                                       dpi: dpi, languages: languages, fast: fast)
+        var note = "ocr: \(result.words) words on \(result.recognized) page\(result.recognized == 1 ? "" : "s")"
+        if result.skipped > 0 {
+            note += "; \(result.skipped) page\(result.skipped == 1 ? "" : "s") already had text and \(result.skipped == 1 ? "was" : "were") left alone"
+        }
+        writeErr(note + "\n")
+        return
+    }
+
+    let doc = try openPDF(path: path, password: common.password)
     let pages = try resolvePages(common.pages, pageCount: doc.pageCount) ?? Array(0..<doc.pageCount)
     let text = try ocrText(doc: doc, pages: pages, dpi: dpi, languages: languages, fast: fast)
     try writeTextOutput(text, to: common.output, force: common.force)

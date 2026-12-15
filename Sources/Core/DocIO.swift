@@ -14,13 +14,18 @@ enum PDFUtilError: Error {
 // Open a PDF with PDFKit, applying a password when the document is locked.
 // Distinguishes "locked, no password" from "locked, wrong password" from "not a
 // readable PDF", mirroring pdftext's care with these cases.
-func openPDF(path: String, password: String?) throws -> PDFDocument {
+//
+// `delegate`, when given, is set before any page is created, so a delegate's
+// classForPage() applies to every page. PDFDocument holds it weakly: the caller
+// keeps it alive for as long as the document is used.
+func openPDF(path: String, password: String?, delegate: PDFDocumentDelegate? = nil) throws -> PDFDocument {
     guard FileManager.default.fileExists(atPath: path) else {
         throw PDFUtilError.processing("file not found: \(path)")
     }
     guard let doc = PDFDocument(url: URL(fileURLWithPath: path)) else {
         throw PDFUtilError.processing("cannot open PDF: \(path)")
     }
+    if let delegate = delegate { doc.delegate = delegate }
     if doc.isLocked {
         if let password = password {
             guard doc.unlock(withPassword: password) else {
