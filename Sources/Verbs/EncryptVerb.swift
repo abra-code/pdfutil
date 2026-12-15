@@ -9,15 +9,17 @@ Usage: pdfutil encrypt (--user-password PW | --owner-password PW) [options] <in.
 Encrypt a PDF with a user and/or owner password. At least one is required; when
 only one is given it is used for both. The output is encrypted with 128-bit AES.
 
-The document is rebuilt as a new PDF holding copies of its pages (with their
-annotations, links and form fields), its outline and its document properties,
-because Apple's writer uses RC4 when it re-saves a PDF as it was read. The
-saved copy is then compared with the original - pages as rendered, text,
-annotations, form values, outline, properties and document-level entries - and
-nothing is saved if anything differs, unless --allow-loss is given. Content a
-rebuild cannot carry includes XMP metadata, tagged structure, layers, page
-labels, attachments and scripts. The creation date is reset to the time of the
-save. `pdfutil rebuild` shows the result without encrypting it.
+The PDF is saved as it was read, which keeps everything. When Apple's writer
+encrypts such a save with RC4 (as on macOS 27), or the PDF is already
+encrypted, the document is instead rebuilt as a new PDF holding copies of its
+pages (with their annotations, links and form fields), its outline and its
+document properties, which it encrypts with AES. The rebuilt copy is compared
+with the original - pages as rendered, text, annotations, form values,
+outline, properties and document-level entries - and nothing is saved if
+anything differs, unless --allow-loss is given. Content a rebuild cannot carry
+includes XMP metadata, tagged structure, layers, page labels, attachments and
+scripts, and the creation date is reset to the time of the save.
+`pdfutil rebuild` shows the rebuilt copy without encrypting it.
 
 The user password is required to open the file. The owner password unlocks full
 access; a reader who opens with only the user password is limited to --allow.

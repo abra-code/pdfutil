@@ -434,12 +434,49 @@ enum EncryptionScheme: String {
 }
 
 /// The scheme named by the file's encryption dictionary. That dictionary is never itself
-/// encrypted and never inside an object stream, so the raw bytes show it.
+/// encrypted and never inside an object stream, so the raw bytes show it. Only that
+/// dictionary is searched: names are not encrypted either, so a name such as /AESV2 kept
+/// from the source in a page or catalog entry also shows in an RC4 file. A dictionary
+/// that cannot be found reads as RC4, so it is never taken for AES.
 func encryptionScheme(at url: URL) throws -> EncryptionScheme {
     let data = try Data(contentsOf: url, options: .mappedIfSafe)
-    func has(_ token: String) -> Bool { data.range(of: Data(token.utf8)) != nil }
-    guard has("/Encrypt") else { return .none }
+    // The trailer is written last, so the last /Encrypt is its entry.
+    guard let key = data.range(of: Data("/Encrypt".utf8), options: .backwards) else { return .none }
+    guard let dict = encryptionDictionary(in: data, after: key.upperBound) else { return .rc4 }
+    func has(_ token: String) -> Bool { dict.range(of: Data(token.utf8)) != nil }
     if has("/AESV3") { return .aes256 }
     if has("/AESV2") { return .aes128 }
     return .rc4
+}
+
+/// The bytes of the encryption dictionary that the trailer's /Encrypt entry, ending at
+/// `start`, names: the object "N G obj ... endobj" for a reference, or the rest of the
+/// trailer for a direct dictionary. Nil when neither is found.
+private func encryptionDictionary(in data: Data, after start: Data.Index) -> Data? {
+    func isSpace(_ b: UInt8) -> Bool { b == 0x20 || b == 0x0A || b == 0x0D || b == 0x09 || b == 0x0C || b == 0x00 }
+    var i = start
+    func skipSpace() { while i < data.endIndex && isSpace(data[i]) { i += 1 } }
+    func number() -> Int? {
+        let first = i
+        while i < data.endIndex && data[i] >= 0x30 && data[i] <= 0x39 { i += 1 }
+        return i > first && i - first < 11 ? Int(String(decoding: data[first..<i], as: UTF8.self)) : nil
+    }
+    skipSpace()
+    if data[i...].starts(with: Data("<<".utf8)) { return data[i...] }
+    guard let object = number() else { return nil }
+    skipSpace()
+    guard let generation = number() else { return nil }
+    skipSpace()
+    guard i < data.endIndex && data[i] == UInt8(ascii: "R") else { return nil }
+    // The object's definition, taken from its last occurrence as a reader would.
+    let header = Data("\(object) \(generation) obj".utf8)
+    var searchEnd = data.endIndex
+    while let found = data.range(of: header, options: .backwards, in: data.startIndex..<searchEnd) {
+        if found.lowerBound == data.startIndex || isSpace(data[found.lowerBound - 1]) {
+            guard let end = data.range(of: Data("endobj".utf8), in: found.upperBound..<data.endIndex) else { return nil }
+            return data[found.upperBound..<end.lowerBound]
+        }
+        searchEnd = found.lowerBound
+    }
+    return nil
 }

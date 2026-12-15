@@ -13,9 +13,9 @@ boxes and rotation, annotations and form values, outline targets, document
 properties, and the document-level and page-level entries. Nothing is saved
 if anything differs, unless --allow-loss is given.
 
-This is the copy `pdfutil encrypt` makes before it encrypts: Apple's writer
-encrypts a rebuilt document with AES (and marks it PDF 1.6), but a PDF re-saved
-as it was read with RC4. Without encryption the PDF version is kept. Content a
+This is the copy `pdfutil encrypt` falls back to: from macOS 27 Apple's writer
+encrypts a PDF re-saved as it was read with RC4, but a rebuilt document with AES
+(marking it PDF 1.6). Without encryption the PDF version is kept. Content a
 rebuild cannot carry includes XMP metadata, tagged structure, layers, page
 labels, attachments, scripts and viewer settings. The creation date is always
 reset to the time of the save: Apple's writer sets it on every new document.

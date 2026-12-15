@@ -1,7 +1,8 @@
 // Core/ProtectCore.swift - the encrypt and decrypt verbs.
-// Both write a fresh PDFDocument holding copies of the pages, with the outline and
-// Info attributes reattached: encrypt adds password/permission write options;
-// decrypt writes none. Annotations, links, outline, and form fields survive.
+// encrypt saves the document as it was read when PDFKit writes that with AES, and
+// otherwise a checked rebuilt copy (see encryptDocument). decrypt always writes a
+// fresh PDFDocument holding copies of the pages, with the outline and Info
+// attributes reattached. Annotations, links, outline, and form fields survive.
 
 import Foundation
 import PDFKit
@@ -35,10 +36,16 @@ func accessPermissionRaw(fromAllow spec: String?) throws -> UInt {
 // user password). Permissions restrict what a user-password holder may do; an
 // owner-password holder is unrestricted (this is standard PDF behavior).
 //
-// The document is rebuilt (see RebuildCore.swift): PDFKit encrypts a document opened
-// from a file with RC4 on macOS 27, and a fresh one with AES-128. The rebuild is
-// compared with the source and refused on any loss unless `allowLoss`, and a result
-// that is not AES-encrypted is refused.
+// The document is first saved as it was read, which keeps everything. On macOS 26
+// (measured on 26.7.3) PDFKit writes that with AES-128 (as PDF 1.6). On macOS 27
+// (27.2.1 and 27.3) it writes RC4 for a document opened from a file, whatever its
+// version, and AES only for a fresh document; so when the plain save is not AES, or
+// does not lock as asked, it is discarded and the document is rebuilt instead (see
+// RebuildCore.swift). A source that is already encrypted goes straight to the
+// rebuild: re-saving one is where PDFKit keeps stale /O and /U entries (see savePDF). The rebuild is compared with
+// the source and refused on any loss unless `allowLoss`. A result that is not
+// AES-encrypted is never saved. Deciding from the written file rather than from the
+// macOS version keeps this right if a later release changes the writer again.
 func encryptDocument(path: String, output: String?, force: Bool,
                      userPassword: String?, ownerPassword: String?, allow: String?,
                      allowLoss: Bool) throws {
@@ -57,9 +64,31 @@ func encryptDocument(path: String, output: String?, force: Bool,
     ]
     // The write options set new passwords, and savePDF checks the result
     // against the user password among them.
-    try saveRebuilt(doc, to: output, writeOptions: options, force: force, inPlaceOf: path,
-                    verb: "encrypt", allowLoss: allowLoss)
+    do {
+        guard !doc.isEncrypted else { throw PlainSaveNotAES() }
+        try savePDF(doc, to: output, writeOptions: options, force: force, inPlaceOf: path,
+                    password: nil) { url in
+            let scheme = try encryptionScheme(at: url)
+            guard scheme == .aes128 || scheme == .aes256 else { throw PlainSaveNotAES() }
+            // The new passwords must be the ones in force: locked when there is a
+            // user password, and full access only with the owner password.
+            try autoreleasepool {
+                guard let written = PDFDocument(url: url), written.isEncrypted,
+                      written.isLocked == !user.isEmpty,
+                      written.unlock(withPassword: owner), written.permissionsStatus == .owner else {
+                    throw PlainSaveNotAES()
+                }
+            }
+        }
+    } catch is PlainSaveNotAES {
+        try saveRebuilt(doc, to: output, writeOptions: options, force: force, inPlaceOf: path,
+                        verb: "encrypt", allowLoss: allowLoss)
+    }
 }
+
+/// The plain save of an opened document was not AES-encrypted with the new
+/// passwords (macOS 27), or was not tried (an already-encrypted source).
+private struct PlainSaveNotAES: Error {}
 
 // Decrypt: open with the password and write out an unencrypted copy.
 //
